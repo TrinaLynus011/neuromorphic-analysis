@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package neucareflow.events;
+
+option go_package = "github.com/neucareflow/neucareflow/libs/event-schemas/go/events";
+
+enum RiskClassification {
+  LOW = 0;
+  MEDIUM = 1;
+  HIGH = 2;
+  CRITICAL = 3;
+}
+
+message PredictionEvent {
+  string prediction_id = 1;
+  string patient_id = 2;
+  int64 prediction_timestamp = 3;
+  
+  double readmission_probability = 4; // Value between 0.0 and 1.0
+  RiskClassification classification = 5;
+  
+  // Model and telemetry lineage details
+  string model_version = 6;
+  repeated string source_event_ids = 7;
+  
+  // Feature importances for explainability attribution mappings
+  map<string, double> shapley_values = 8;
+  map<string, double> attention_weights = 9;
+}

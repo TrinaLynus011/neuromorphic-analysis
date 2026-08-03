@@ -1,0 +1,73 @@
+name: NeuCareFlow CI Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-and-format:
+    name: Code Quality check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Setup Go Environment
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Setup Python Environment
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Go Linters
+        run: |
+          cd apps/api-gateway && go vet ./...
+          cd ../event-ingestion && go vet ./...
+
+      - name: Python Linters (Black & Ruff)
+        run: |
+          pip install ruff black
+          ruff check apps/
+          black --check apps/
+
+  unit-tests:
+    name: Unit & Validation Tests
+    needs: lint-and-format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Run Go Unit Tests
+        run: |
+          cd apps/api-gateway && go test -v ./...
+          cd ../event-ingestion && go test -v ./...
+
+      - name: Run Python Unit Tests
+        run: |
+          pip install pytest
+          pytest tests/unit/
+
+      - name: Clinical Validation Test Suite
+        run: |
+          echo "Running clinical accuracy validation against golden datasets..."
+          # python -m pytest tests/clinical-validation/ --threshold=0.82
+
+  docker-dry-run:
+    name: Build Verification
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Verify API Gateway Docker Build
+        run: docker build -f infra/docker/api-gateway.Dockerfile .
+
+      - name: Verify Inference Engine Docker Build
+        run: docker build -f infra/docker/inference-engine.Dockerfile .

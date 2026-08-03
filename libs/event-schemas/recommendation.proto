@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package neucareflow.events;
+
+option go_package = "github.com/neucareflow/neucareflow/libs/event-schemas/go/events";
+
+enum ActionCategory {
+  DISCHARGE_PLAN_MODIFICATION = 0;
+  MEDICATION_RECONCILIATION = 1;
+  HOME_HEALTH_SCHEDULING = 2;
+  FOLLOW_UP_REENGAGEMENT = 3;
+  CLINICAL_INTERVENTION = 4;
+}
+
+message ClinicalRecommendation {
+  string action_id = 1;
+  ActionCategory category = 2;
+  string description = 3;
+  double confidence_score = 4; // Model confidence in the efficacy of the recommendation [0.0 - 1.0]
+  
+  string clinical_rationale = 5;
+  repeated string supporting_evidence_nodes = 8; // References to Knowledge Graph concepts
+}
+
+message RecommendationEvent {
+  string recommendation_id = 1;
+  string prediction_id = 2;
+  string patient_id = 3;
+  int64 generated_at = 4;
+  
+  repeated ClinicalRecommendation recommendations = 5;
+  string decision_policy_version = 6; // E.g., RL policy iteration hash
+}

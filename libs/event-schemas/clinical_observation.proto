@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package neucareflow.events;
+
+option go_package = "github.com/neucareflow/neucareflow/libs/event-schemas/go/events";
+
+message PhysiologicalMetric {
+  double value = 1;
+  string unit = 2;
+  int64 recorded_at = 3; // Epoch millisecond timestamp
+}
+
+message ClinicalObservationEvent {
+  string event_id = 1;
+  string patient_id = 2;
+  string source_ehr_id = 3;
+  string loinc_code = 4; // LOINC code identifying the metric (e.g. 8867-4 for Heart Rate)
+  
+  // High-frequency telemetry streams are mapped under metrics
+  repeated PhysiologicalMetric metrics = 5;
+  
+  // Static context mapping (HL7 / FHIR data metadata)
+  map<string, string> context_metadata = 6;
+  int64 ingested_at = 7;
+}

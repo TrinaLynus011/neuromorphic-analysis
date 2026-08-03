@@ -1,0 +1,163 @@
+version: '3.8'
+
+services:
+  # --- Core Infrastructure ---
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  postgres-db:
+    image: timescale/timescaledb:latest-pg15
+    environment:
+      POSTGRES_DB: neucareflow_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: supersecretpassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  neo4j-db:
+    image: neo4j:5.12.0-community
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/supersecretpassword
+    volumes:
+      - neo4j_data:/data
+
+  # --- Application Microservices ---
+  api-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api-gateway.Dockerfile
+    ports:
+      - "8080:8080"
+      - "50051:50051"
+    environment:
+      - PORT=8080
+      - GRPC_PORT=50051
+      - KAFKA_BROKERS=kafka:9092
+      - INFERENCE_ENGINE_URL=inference-engine:50052
+      - EXPLAINABILITY_SERVICE_URL=explainability-service:50053
+      - RECOMMENDER_SERVICE_URL=recommender-service:50054
+    depends_on:
+      - kafka
+      - postgres-db
+
+  event-ingestion:
+    build:
+      context: ../..
+      dockerfile: infra/docker/event-ingestion.Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      - PORT=8081
+      - KAFKA_BROKERS=kafka:9092
+    depends_on:
+      - kafka
+
+  inference-engine:
+    build:
+      context: ../..
+      dockerfile: infra/docker/inference-engine.Dockerfile
+    ports:
+      - "50052:50052"
+    environment:
+      - PORT=50052
+      - KAFKA_BROKERS=kafka:9092
+      - DATABASE_URL=postgresql://admin:supersecretpassword@postgres-db:5432/neucareflow_db
+      - NEO4J_URI=bolt://neo4j-db:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=supersecretpassword
+    depends_on:
+      - kafka
+      - postgres-db
+      - neo4j-db
+
+  explainability-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/explainability-service.Dockerfile
+    ports:
+      - "50053:50053"
+    environment:
+      - PORT=50053
+      - KAFKA_BROKERS=kafka:9092
+      - DATABASE_URL=postgresql://admin:supersecretpassword@postgres-db:5432/neucareflow_db
+      - NEO4J_URI=bolt://neo4j-db:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=supersecretpassword
+    depends_on:
+      - kafka
+      - postgres-db
+      - neo4j-db
+
+  recommender-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/recommender-service.Dockerfile
+    ports:
+      - "50054:50054"
+    environment:
+      - PORT=50054
+      - KAFKA_BROKERS=kafka:9092
+      - DATABASE_URL=postgresql://admin:supersecretpassword@postgres-db:5432/neucareflow_db
+      - NEO4J_URI=bolt://neo4j-db:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=supersecretpassword
+    depends_on:
+      - kafka
+      - postgres-db
+      - neo4j-db
+
+  digital-twin-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/digital-twin-service.Dockerfile
+    ports:
+      - "50055:50055"
+    environment:
+      - PORT=50055
+      - KAFKA_BROKERS=kafka:9092
+      - DATABASE_URL=postgresql://admin:supersecretpassword@postgres-db:5432/neucareflow_db
+      - NEO4J_URI=bolt://neo4j-db:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=supersecretpassword
+    depends_on:
+      - kafka
+      - postgres-db
+      - neo4j-db
+
+  web-dashboard:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web-dashboard.Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
+
+volumes:
+  postgres_data:
+  neo4j_data:

@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info:
+  title: NeuCareFlow API Gateway / BFF
+  description: REST API documentation for the Backend-for-Frontend (BFF) orchestrator interface.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /patients/{patientId}/risk:
+    get:
+      summary: Retrieve the current readmission risk score for a specific patient.
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "PT-90412"
+      responses:
+        '200':
+          description: A successful response containing the latest prediction data.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patientId:
+                    type: string
+                  riskScore:
+                    type: number
+                    format: float
+                    example: 0.76
+                  classification:
+                    type: string
+                    enum: [LOW, MEDIUM, HIGH, CRITICAL]
+                  generatedAt:
+                    type: string
+                    format: date-time
+                  modelVersion:
+                    type: string
+        '404':
+          description: Patient or prediction records not found.
+
+  /patients/{patientId}/explanations:
+    get:
+      summary: Fetch XAI (Explainability) records including SHAP attributions and neuro-symbolic paths.
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "PT-90412"
+      responses:
+        '200':
+          description: Structured local and path-based explanation attributions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patientId:
+                    type: string
+                  shapleyValues:
+                    type: object
+                    additionalProperties:
+                      type: number
+                  evidencePaths:
+                    type: array
+                    items:
+                      type: string
+                  textExplanation:
+                    type: string
+
+  /patients/{patientId}/recommendations:
+    get:
+      summary: Retrieve the recommended clinical actions to prevent readmission.
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "PT-90412"
+      responses:
+        '200':
+          description: Recommended interventions mapped to confidence limits and guidelines.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patientId:
+                    type: string
+                  recommendations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        actionId:
+                          type: string
+                        category:
+                          type: string
+                        description:
+                          type: string
+                        confidence:
+                          type: number
+                        rationale:
+                          type: string

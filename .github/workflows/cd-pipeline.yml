@@ -1,0 +1,55 @@
+name: NeuCareFlow CD Pipeline
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  build-and-push:
+    name: Build & Push Images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Log in to Docker Registry
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Build & Push API Gateway
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: infra/docker/api-gateway.Dockerfile
+          push: true
+          tags: neucareflow/api-gateway:${{ github.ref_name }}, neucareflow/api-gateway:latest
+
+      - name: Build & Push Inference Engine
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          file: infra/docker/inference-engine.Dockerfile
+          push: true
+          tags: neucareflow/inference-engine:${{ github.ref_name }}, neucareflow/inference-engine:latest
+
+  gitops-deploy:
+    name: GitOps Deployment
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Helm Repo
+        uses: actions/checkout@v3
+        with:
+          repository: neucareflow/gitops-infra
+          token: ${{ secrets.GITOPS_PAT }}
+
+      - name: Update Image Tags in values.yaml
+        run: |
+          sed -i "s/tag: .*/tag: \"${{ github.ref_name }}\"/g" charts/neucareflow/values.yaml
+          git config --global user.name "Github CD Pipeline"
+          git config --global user.email "cd@neucareflow.org"
+          git commit -am "chore(deploy): upgrade neucareflow image tags to ${{ github.ref_name }}"
+          git push origin main
